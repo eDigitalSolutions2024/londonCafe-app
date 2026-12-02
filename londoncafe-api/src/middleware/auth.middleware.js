@@ -1,4 +1,4 @@
-const jwt = require("jsonwebtoken");
+const { verifyAccessToken } = require("../utils/tokens");
 
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
@@ -7,7 +7,7 @@ function requireAuth(req, res, next) {
   if (!token) return res.status(401).json({ error: "NO_TOKEN" });
 
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = verifyAccessToken(token);
     req.user = payload; // { uid: ... }
     next();
   } catch (err) {

@@ -26,6 +26,7 @@ const {
 
 const { sendExpoPushNotification } = require("../utils/push");
 const { getWallet, withWalletPoints, creditBonus, spendCoins } = require("../utils/wallet");
+const { grantComebackGiftIfEligible } = require("../utils/comeback");
 
 const RECOVERY_COST = 25;
 
@@ -226,6 +227,10 @@ async function getMe(req, res) {
     const refillTimer = getRefillTimer(user, now);
 
     await user.save();
+
+    // Regalo de "vuelve a entrar" (una sola vez, si está en campaña) --
+    // antes de leer el saldo para que ya salga sumado.
+    await grantComebackGiftIfEligible(uid);
 
     const sanitizedUser = await User.findById(uid).select(
       "name gender username email pendingEmail isEmailVerified avatarConfig avatar3d createdAt buddy phone visits"

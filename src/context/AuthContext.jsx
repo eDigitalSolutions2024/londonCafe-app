@@ -32,15 +32,58 @@ export function AuthProvider({ children }) {
 
         const data = await me(saved);
         setUser(data.user);
+        // Sesión deslizante: el server manda un token renovado en cada /me.
+        if (data?.token && data.token !== saved) {
+          setToken(data.token);
+          await AsyncStorage.setItem(TOKEN_KEY, data.token);
+        }
       } catch (e) {
-        await AsyncStorage.removeItem(TOKEN_KEY);
-        setToken(null);
-        setUser(null);
+        // Solo se cierra la sesión si el server rechaza el token (401).
+        // Antes CUALQUIER error (sin internet, server reiniciando, 500)
+        // borraba el token y mandaba al cliente a iniciar sesión de nuevo.
+        if (e?.status === 401) {
+          await AsyncStorage.removeItem(TOKEN_KEY);
+          setToken(null);
+          setUser(null);
+        }
       } finally {
         setLoading(false);
       }
     })();
   }, []);
+
+  // Si al abrir no hubo internet, el token se conserva pero `user` queda en
+  // null -- reintenta /me unas veces en segundo plano hasta cargarlo.
+  useEffect(() => {
+    if (loading || !token || user) return;
+    let tries = 0;
+    let alive = true;
+    const id = setInterval(async () => {
+      tries += 1;
+      try {
+        const data = await me(token);
+        if (!alive) return;
+        setUser(data.user);
+        if (data?.token && data.token !== token) {
+          setToken(data.token);
+          await AsyncStorage.setItem(TOKEN_KEY, data.token);
+        }
+        clearInterval(id);
+      } catch (e) {
+        if (e?.status === 401) {
+          clearInterval(id);
+          await signOut();
+        } else if (tries >= 10) {
+          clearInterval(id);
+        }
+      }
+    }, 15000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, token, user]);
 
   useEffect(() => {
     // si no había token guardado, igual quitamos loading

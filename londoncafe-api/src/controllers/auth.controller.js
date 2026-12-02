@@ -7,6 +7,7 @@ const PasswordReset = require("../models/PasswordReset");
 const { generateOtp6, hashOtp } = require("../utils/otp");
 const { sendVerificationEmail, sendPasswordResetEmail } = require("../utils/email");
 const { signAccessToken } = require("../utils/tokens");
+const { grantComebackGiftIfEligible } = require("../utils/comeback");
 const { getWallet, creditBonus } = require("../utils/wallet");
 const { sendExpoPushNotification } = require("../utils/push");
 
@@ -512,6 +513,9 @@ async function login(req, res) {
     //applyLoginRefill(user, now);  // luego refill diario acumulable
     await user.save();
 
+    // Regalo de "vuelve a entrar" (una sola vez, si está en campaña).
+    await grantComebackGiftIfEligible(user._id);
+
     const token = signAccessToken({ uid: user._id });
 
     return res.json({
@@ -644,12 +648,18 @@ async function me(req, res) {
     applyEnergyDecay(user, now);
     await user.save();
 
+    await grantComebackGiftIfEligible(user._id);
+
     // Wallet V2 es la única fuente de saldo (points/lifetimePoints conservan su
     // nombre para las apps ya instaladas). Si el POS no responde: null, nunca
     // el campo legado.
     const wallet = await getWallet(String(user._id)).catch(() => null);
 
     return res.json({
+      // Sesión deslizante: cada vez que la app abre y llama /me recibe un
+      // token nuevo (ver utils/tokens.js). Las apps ya instaladas lo ignoran
+      // sin problema; a partir de la siguiente versión lo guardan.
+      token: signAccessToken({ uid: user._id }),
       user: {
         id: user._id,
         _id: user._id, // ver comentario en login() -- mismo bug, mismo fix.

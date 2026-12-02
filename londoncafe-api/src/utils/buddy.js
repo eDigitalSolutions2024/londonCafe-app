@@ -146,6 +146,22 @@ function gapBetweenKeys(a, b) {
   return Math.floor((db - da) / (24 * 60 * 60 * 1000));
 }
 
+// ✅ La racha se rompía si pasaba un día de calendario completo sin
+// reclamar. Ahora además se respeta un mínimo de 34 horas desde el último
+// reclamo (para quien reclama de noche) y una gracia manual opcional
+// (buddy.streakGraceUntil). Nunca da MENOS tiempo que la regla anterior.
+const STREAK_GRACE_HOURS = Number(process.env.STREAK_GRACE_HOURS || 34);
+
+function streakIsAlive(buddy, now = new Date()) {
+  const last = buddy?.lastStreakDay || buddy?.lastClaimDay || "";
+  if (!last) return false;
+  const gap = gapBetweenKeys(last, dayKeyLocal(now));
+  if (Number.isFinite(gap) && gap <= 1) return true;
+  if (buddy?.lastClaimAt && now - new Date(buddy.lastClaimAt) <= STREAK_GRACE_HOURS * 3600 * 1000) return true;
+  if (buddy?.streakGraceUntil && now <= new Date(buddy.streakGraceUntil)) return true;
+  return false;
+}
+
 
 /*function daysBetweenDayKeys(a, b) {
   const [ay, am, ad] = a.split("-").map(Number);
@@ -287,8 +303,8 @@ function claimDailyReward(user, now = new Date()) {
     if (!Number.isFinite(gap)) {
       // reloj raro / datos corruptos
       user.buddy.streakCount = 1;
-    } else if (gap === 1) {
-      // ✅ consecutivo (día siguiente)
+    } else if (gap === 1 || (gap > 1 && streakIsAlive(user.buddy, now))) {
+      // ✅ consecutivo (día siguiente, o dentro de las 34 h / gracia)
       user.buddy.streakCount += 1;
     } else {
       // gap === 0 (mismo día) o gap > 1 (se saltó días)
@@ -312,6 +328,8 @@ function claimDailyReward(user, now = new Date()) {
   user.buddy.bestStreak = Math.max(user.buddy.bestStreak, user.buddy.streakCount);
   user.buddy.lastStreakDay = today;
   user.buddy.lastClaimDay = today;
+  user.buddy.lastClaimAt = now;
+  user.buddy.streakGraceUntil = null;
 
   // ✅ (4) Día dentro del ciclo 1..28
 const cycleDay = ((user.buddy.streakCount - 1) % 28) + 1;
@@ -367,8 +385,8 @@ function normalizeStreakAutoReset(user, now = new Date()) {
 
   const gap = gapBetweenKeys(last, today);
 
-  // ✅ si pasaron más de 1 día => se rompió la racha
-  if (Number.isFinite(gap) && gap > 1) {
+  // ✅ si pasaron más de 1 día Y ya pasaron las 34 h / gracia => se rompió
+  if (Number.isFinite(gap) && gap > 1 && !streakIsAlive(user.buddy, now)) {
     // ✅ arma recovery SOLO una vez por ruptura
     const hadStreak = Number(user.buddy.streakCount || 0) > 0;
     const alreadyArmed = !!user.buddy.streakBrokenDay;
@@ -400,4 +418,5 @@ module.exports = {
   claimDailyReward,
    normalizeStreakAutoReset,
    addDaysToKey,
+   streakIsAlive,
 };

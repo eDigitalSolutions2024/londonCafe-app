@@ -94,6 +94,13 @@ const buddySchema = new mongoose.Schema(
     bestStreak: { type: Number, default: 0, min: 0 },
     lastClaimDay: { type: String, default: "" }, // "YYYY-MM-DD"
     lastStreakDay: { type: String, default: "" }, // "YYYY-MM-DD"
+    // Hora exacta del último reclamo: la racha no se rompe mientras no
+    // pasen STREAK_GRACE_HOURS (34 h) desde aquí (ver streakIsAlive en
+    // utils/buddy.js), además de la regla de "reclamar al día siguiente".
+    lastClaimAt: { type: Date, default: null },
+    // Gracia extra puesta a mano (ej. campaña de regreso dic-2026): hasta
+    // esta fecha la racha sigue viva aunque hayan pasado días.
+    streakGraceUntil: { type: Date, default: null },
 
     // ✅ Recovery de racha (1 vez)
     streakPrevCount:   { type: Number, default: 0, min: 0 },
@@ -387,6 +394,13 @@ const userSchema = new mongoose.Schema(
       day1: { type: Boolean, default: false },
       day7: { type: Boolean, default: false },
       day30: { type: Boolean, default: false },
+    },
+    // Regalo de "vuelve a entrar" (ver utils/comeback.js).
+    comebackGift: {
+      campaign: { type: String, default: "" },
+      coins: { type: Number, default: 25 },
+      eligibleUntil: { type: Date, default: null },
+      claimedAt: { type: Date, default: null },
     },
   },
   { timestamps: true }

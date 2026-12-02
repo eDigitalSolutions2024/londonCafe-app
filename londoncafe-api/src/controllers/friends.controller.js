@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const User = require("../models/User");
 const Friendship = require("../models/Friendship");
 const Message = require("../models/Message");
-const { dayKeyLocal } = require("../utils/buddy");
+const { dayKeyLocal, streakIsAlive } = require("../utils/buddy");
 const { sendExpoPushNotification } = require("../utils/push");
 
 // Copiado de utils/buddy.js (no exportada de ahí) -- misma implementación
@@ -28,8 +28,9 @@ function computeSharedStreak(userA, userB) {
   const aLast = userA?.buddy?.lastClaimDay || "";
   const bLast = userB?.buddy?.lastClaimDay || "";
   if (!aLast || !bLast) return 0;
-  if (gapBetweenKeys(aLast, today) > 1) return 0;
-  if (gapBetweenKeys(bLast, today) > 1) return 0;
+  // Misma regla que la racha personal (incluye las 34 h de gracia).
+  if (gapBetweenKeys(aLast, today) > 1 && !streakIsAlive(userA.buddy)) return 0;
+  if (gapBetweenKeys(bLast, today) > 1 && !streakIsAlive(userB.buddy)) return 0;
   return Math.min(Number(userA?.buddy?.streakCount) || 0, Number(userB?.buddy?.streakCount) || 0);
 }
 
